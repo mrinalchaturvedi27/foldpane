@@ -13,6 +13,7 @@ export function mount(options, socket, target) {
   const orange = '\x1b[38;5;208m'
   const blue = '\x1b[96m'
   const reset = '\x1b[0m'
+  const segmenter = new Intl.Segmenter()
 
   function returnToHost() {
     keyboard = false
@@ -111,7 +112,8 @@ export function mount(options, socket, target) {
     // Disable wrapping so a wide glyph cannot move the next button's hit area.
     let out = '\x1b[?7l\x1b[2J'
     visible.forEach(({text, color}, i) => {
-      const short = text.length >= stdout.columns ? text.slice(0, stdout.columns - 3) + '…' : text
+      const chars = Array.from(segmenter.segment(text), s => s.segment)
+      const short = chars.length >= stdout.columns ? chars.slice(0, Math.max(0, stdout.columns - 3)).join('') + '…' : text
       out += '\x1b[' + (i + 1) + ';1H ' + (color || '') + clean(short) + reset
     })
     stdout.write(out + '\x1b[?7h')

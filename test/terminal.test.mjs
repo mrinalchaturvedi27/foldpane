@@ -55,3 +55,31 @@ for (const example of ['prompts', 'review', 'events']) {
     assert.match(draft, /^\x1b\[200~[^\r\n]+\x1b\[201~$/)
   })
 }
+
+test('clips long emoji labels without splitting a character', async t => {
+  const cwd = mkdtempSync('/tmp/kit-test-')
+  const socket = cwd + '/events'
+  const run = (cmd, ...args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', timeout: 5000 })
+  const tmux = (...args) => run('tmux', '-S', cwd + '/tmux', '-f', '/dev/null', ...args)
+  const pane = id => tmux('capture-pane', '-pt', id)
+  async function visible(id, value) {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      if (pane(id).includes(value)) return
+      await wait(50)
+    }
+    assert.fail('Expected ' + value + ' in ' + pane(id))
+  }
+  t.after(() => {
+    try { tmux('kill-server') } catch {}
+    rmSync(cwd, { recursive: true, force: true })
+  })
+  const script = resolve(import.meta.dirname, 'fixture.mjs')
+  tmux('new-session', '-d', '-x', '60', '-y', '12', process.execPath, '-e', receiver)
+  tmux('split-window', '-d', '-l', '1', process.execPath, script, '--foldpane-child', socket, '%0')
+  await visible('%1', 'Nothing to review')
+  sendEvent(socket, { id: 'emoji', title: '😀'.repeat(40) })
+  await visible('%1', '…')
+  const line = pane('%1').trim()
+  assert.ok(line.includes('😀…'), line)
+  assert.ok(!/[\uD800-\uDFFF]/.test(line.replace(/\p{Extended_Pictographic}/gu, '')), line)
+})
